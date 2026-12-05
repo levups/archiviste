@@ -2,6 +2,14 @@
 
 Earlier versions are described on the [releases page](https://github.com/levups/archiviste/releases).
 
+## 1.7.1 — 5 December 2026
+
+### Fixes
+
+- **Archiviste reopens after an update**: after "Install", the new version sometimes stayed
+  closed and had to be opened by hand. It now reopens every time, from the update after
+  this one (this one is still installed by the previous version).
+
 ## 1.7.0 — 2 December 2026
 
 ### New
