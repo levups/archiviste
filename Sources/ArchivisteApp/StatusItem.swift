@@ -10,6 +10,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     /// As wide as the icon: a square one is as wide as the menu bar is tall (37 pt beside the
     /// notch), with a wide gap on each side of the symbol.
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var icon: MenuBarIcon?
     private let model: AppModel
     /// Opens the main window; set by the App, which holds SwiftUI's openWindow.
     var open: () -> Void = {}
@@ -30,6 +31,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         // view laid over the button would break ⌘-dragging the icon along the menu bar.
         button.window?.registerForDraggedTypes([.fileURL])
         button.window?.delegate = self
+        icon = MenuBarIcon(button: button)
         DevDot.add(to: button)
         track()
         item.isVisible = Presence.showInMenuBar
@@ -48,16 +50,13 @@ final class StatusItem: NSObject, NSMenuDelegate {
         }
     }
 
-    /// The icon follows the state: busy, paused, idle.
+    /// The icon follows the state: busy (its sparkles twinkle), paused, idle.
     private func track() {
         Task { [weak self, model] in
-            let symbols = Observations {
-                model.isBusy || model.isTidying ? "arrow.triangle.2.circlepath"
-                    : model.paused ? "pause.circle" : "doc.text.magnifyingglass"
+            let looks = Observations {
+                model.isBusy || model.isTidying ? MenuBarIcon.Look.working : model.paused ? .paused : .idle
             }
-            for await symbol in symbols {
-                self?.item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Archiviste")
-            }
+            for await look in looks { self?.icon?.show(look) }
         }
     }
 
