@@ -36,6 +36,8 @@ public struct UserConfig: Codable, Equatable, Sendable {
         public var url: URL { UserConfig.expand(path) }
         public var name: String { url.lastPathComponent }
         public var relay: URL? { moveTo.flatMap { $0.isEmpty ? nil : UserConfig.expand($0) } }
+        /// The rules run on what arrives here: anything but a relay, which only moves its files.
+        public var runsRules: Bool { relay == nil }
         /// Files no rule takes are named by the model (PDFs and images), unless rules only.
         public var usesModel: Bool { rulesOnly != true }
 

@@ -103,6 +103,13 @@ public enum Files {
         try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]).addedToDirectoryDate
     }
 
+    /// When the file arrived in its folder, else when it was created (a volume that keeps no
+    /// date added).
+    public static func arrived(_ url: URL) -> Date? {
+        let values = try? url.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
+        return values?.addedToDirectoryDate ?? values?.creationDate
+    }
+
     /// Trash files added more than maxAgeDays ago, subfolders included; returns relative paths.
     /// Empty folders go too, if this run emptied them or they are themselves old.
     public static func expireOldItems(_ folder: URL, maxAgeDays: Int, dryRun: Bool = false) -> [String] {

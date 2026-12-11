@@ -526,20 +526,10 @@ private struct TesterPanel: View {
             if let match = result.match {
                 Image(systemName: "arrow.down").foregroundStyle(.secondary).frame(width: 26)
                 FileRow(name: match.name, detail: UserConfig.abbreviate(match.folder.path))
-                Button {
+                RuleLink(index: match.index, rule: match.rule) {
                     // By id: the list may have been reordered since the test.
                     model.selectedRuleID = model.rules.contains { $0.id == match.rule.id } ? match.rule.id : nil
-                } label: {
-                    HStack(spacing: 8) {
-                        RuleIcon(rule: match.rule, size: 20)
-                        Text("Rule \(match.index + 1) · \(match.rule.label)").lineLimit(1)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help("Show this rule")
                 if match.dateSource != .unused {
                     Label(match.dateSource == .document ? String(localized: "Document date, read by the model: \(match.date)")
                           : match.dateSource == .name ? String(localized: "Date already in the name: \(match.date)")
@@ -548,10 +538,7 @@ private struct TesterPanel: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             } else {
-                Label(result.nameable ? String(localized: "No rule: the model will name it")
-                                      : String(localized: "No rule: the file won’t be touched"),
-                      systemImage: "minus.circle")
-                    .foregroundStyle(.secondary)
+                NoRuleLabel(nameable: result.nameable)
             }
             if let reading = result.reading {
                 Label(RuleTest.describe(reading), systemImage: reading.text == nil ? "doc.questionmark" : "doc.text")
@@ -573,6 +560,40 @@ private struct TesterPanel: View {
             .buttonStyle(.bordered)
         }
         .textSelection(.enabled)
+    }
+}
+
+/// The rule that takes a file, with its rank: a click shows it.
+struct RuleLink: View {
+    let index: Int
+    let rule: Rule
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                RuleIcon(rule: rule, size: 20)
+                Text("Rule \(index + 1) · \(rule.label)").lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Show this rule")
+    }
+}
+
+/// No rule takes the file: what happens to it then.
+struct NoRuleLabel: View {
+    /// The model names it (a PDF or an image, in a folder where the model runs).
+    let nameable: Bool
+
+    var body: some View {
+        Label(nameable ? String(localized: "No rule: the model will name it")
+                       : String(localized: "No rule: the file won’t be touched"),
+              systemImage: "minus.circle")
+            .foregroundStyle(.secondary)
     }
 }
 

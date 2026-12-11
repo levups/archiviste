@@ -63,6 +63,7 @@ struct MainWindow: View {
     }
 
     var body: some View {
+        @Bindable var model = model
         NavigationSplitView(columnVisibility: $columns) {
             List(selection: Binding(get: { model.section }, set: { if let s = $0 { model.section = s } })) {
                 Section("Archiviste") {
@@ -107,6 +108,7 @@ struct MainWindow: View {
             guard (note.object as? NSWindow)?.isMainWindow == true else { return }
             Presence.applyDock(windowOpen: Presence.settingsIsOpen)
         }
+        .sheet(item: $model.browsing) { FolderFilesSheet(folder: $0) }
         .frame(minWidth: Self.minWidth, minHeight: 540)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .onChange(of: crowded, initial: true) { _, crowded in
@@ -210,6 +212,9 @@ private struct InboxRow: View {
         .accessibilityValue(state)
         .contextMenu {
             Button("Open in Finder") { NSWorkspace.shared.open(folder.url) }
+            if folder.runsRules {
+                Button("Files…") { model.browsing = folder }
+            }
             Button("Folder settings…") { model.section = .folders }
         }
     }

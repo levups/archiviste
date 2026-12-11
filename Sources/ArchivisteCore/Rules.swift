@@ -307,9 +307,26 @@ public enum Rules {
         return Day(iso: iso) == nil ? nil : iso
     }
 
-    /// Its name now, or the one it had before Archiviste renamed it.
-    static func matchesName(_ rule: Rule, _ url: URL) -> Bool {
-        rule.matchesName(url.lastPathComponent) || Marker.originalName(url).map(rule.matchesName) == true
+    /// The rules that may take `url`, in the order they are tried, with their index in the list:
+    /// enabled, with a condition, its name and its origin fitting. Only the phrases are left to check.
+    /// The name is the file's now, or the one it had before Archiviste renamed it: `originalName`
+    /// when the caller has read it already, else read from the file's mark, once (not once per
+    /// rule: a list of files times the rules). Lazy: `first` stops at the first one.
+    public static func candidates(_ rules: [Rule], for url: URL, originalName: String? = nil)
+        -> LazyFilterSequence<[(index: Int, rule: Rule)]> {
+        let original = originalName ?? Marker.originalName(url)
+        return tryOrder(rules).lazy.filter { _, rule in
+            rule.enabled && rule.hasCondition
+                && (rule.matchesName(url.lastPathComponent) || original.map(rule.matchesName) == true)
+                && rule.matchesOrigin(url)
+        }
+    }
+
+    /// The rule that takes `url`, from a text already read (nil: no content rule takes it):
+    /// `firstMatch` without reading anything nor picking a date, for lists that only say which rule.
+    public static func taker(_ rules: [Rule], for url: URL, originalName: String? = nil,
+                             text: String?) -> (index: Int, rule: Rule)? {
+        candidates(rules, for: url, originalName: originalName).first { $0.rule.missingPhrases(in: text).isEmpty }
     }
 
     /// Reads a document's issue date (AAAA-MM-JJ), nil if it can't tell: see `Namer.issueDate`.
@@ -325,10 +342,8 @@ public enum Rules {
                                   sorted: [UserConfig.DatedFolder] = []) async -> Match? {
         let filename = url.lastPathComponent
         var text: String?? = .none  // read once, lazily
-        for (i, rule) in tryOrder(rules) where rule.enabled && rule.hasCondition && matchesName(rule, url)
-            && rule.matchesOrigin(url) {
+        for (i, rule) in candidates(rules, for: url) {
             if rule.needsText && text == nil { text = .some(await RuleText.read(url)) }
-            // Enabled, with a condition and a matching name (so a valid pattern): only the phrases are left.
             guard rule.missingPhrases(in: text ?? nil).isEmpty else { continue }
             var date = fileDate(url), source = DateSource.file
             if !rule.usesDate(for: url, sorted: sorted) {
@@ -355,8 +370,7 @@ public enum Rules {
     public static func nearMisses(_ rules: [Rule], for url: URL) async -> [(index: Int, rule: Rule, missing: [String])] {
         var out: [(Int, Rule, [String])] = []
         var text: String??
-        for (i, rule) in tryOrder(rules) where rule.enabled && rule.hasCondition && matchesName(rule, url)
-            && rule.matchesOrigin(url) {
+        for (i, rule) in candidates(rules, for: url) {
             if rule.needsText && text == nil { text = .some(await RuleText.read(url)) }
             let missing = rule.missingPhrases(in: text ?? nil)
             if missing.isEmpty { break }
