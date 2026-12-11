@@ -41,6 +41,7 @@ enum AppSection: String, CaseIterable, Identifiable {
 /// The menu bar icon's menu opens it ("Open Archiviste"); files dropped on the icon land in it.
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undo
     @AppStorage("rulesTester") private var rulesTester = false
     @State private var columns = NavigationSplitViewVisibility.all
     /// The sidebar was hidden to make room for the rule tester: shown again when it goes.
@@ -111,6 +112,9 @@ struct MainWindow: View {
         .sheet(item: $model.browsing) { FolderFilesSheet(folder: $0) }
         .frame(minWidth: Self.minWidth, minHeight: 540)
         .devMark()
+        // Every change to the rules goes to this window's undo manager, whatever page made it
+        // (a card, the Files… sheet): set by the window, not the Rules page, it's there from launch.
+        .onChange(of: undo, initial: true) { model.rulesUndo = $1 }
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .onChange(of: crowded, initial: true) { _, crowded in
             if crowded, columns != .detailOnly {
