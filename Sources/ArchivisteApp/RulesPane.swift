@@ -9,7 +9,6 @@ import UniformTypeIdentifiers
 /// Espace on/off, ⌘Z / ⇧⌘Z undo and redo.
 struct RulesPane: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.undoManager) private var undo
     @AppStorage("rulesSort") private var sort = RuleSort.priority
     @AppStorage("rulesTester") private var showTester = false
     @State private var query = ""
@@ -48,7 +47,6 @@ struct RulesPane: View {
         .toolbar { toolbar }
         .focusedSceneValue(\.rules, commands)
         .focusedSceneValue(\.search, $searching)
-        .onChange(of: undo, initial: true) { model.rulesUndo = $1 }  // every change to the rules goes there
         .task(id: model.pendingNewRule) {
             guard model.pendingNewRule else { return }
             model.pendingNewRule = false
