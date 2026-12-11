@@ -39,7 +39,7 @@ final class FolderWatcher {
         self.onStuck = onStuck
         self.onNew = onNew
         let present = Self.files(in: url)
-        let missed = since.map { since in present.filter { (Self.added($0) ?? .distantPast) > since } } ?? []
+        let missed = since.map { since in present.filter { (Files.arrived($0) ?? .distantPast) > since } } ?? []
         known = Set(present.map(\.path)).subtracting(missed.map(\.path))
         let fd = open(url.path, O_EVTONLY)
         guard fd >= 0 else {
@@ -73,12 +73,6 @@ final class FolderWatcher {
     }
 
     func ignore(_ file: URL) { known.insert(file.path) }
-
-    /// When the file entered this folder (Finder's "Date Added"), else its creation.
-    private static func added(_ file: URL) -> Date? {
-        let values = try? file.resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
-        return values?.addedToDirectoryDate ?? values?.creationDate
-    }
 
     private static func files(in dir: URL) -> [URL] {
         let all = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isRegularFileKey],

@@ -320,7 +320,7 @@ final class AppModel {
 
     /// The files directly in a folder (no subfolders, nothing hidden or still downloading).
     /// Off the main actor: a cloud drive can be slow to list.
-    @concurrent private static func files(in folder: URL) async -> [URL] {
+    @concurrent static func files(in folder: URL) async -> [URL] {
         let all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
                                                                 options: .skipsHiddenFiles)) ?? []
         return all.filter { Config.isFileForRules($0) && !FileReadiness.isBusy($0) }
@@ -654,6 +654,8 @@ final class AppModel {
     var pendingTest: URL?
     /// File › New Rule from another page: the Rules page adds one as it appears.
     var pendingNewRule = false
+    /// The inbox whose files the main window shows in a sheet, to make rules from them.
+    var browsing: UserConfig.Folder?
 
     /// File › Test a File Against the Rules…: the Rules page shows the result.
     func chooseTestFile() {
@@ -730,8 +732,15 @@ final class AppModel {
             rule.folder = match.rule.folder
             rule.datePrefix = match.rule.datePrefix
         }
+        addRule(rule, at: at, testing: url)
+    }
+
+    /// Adds a rule (at the end by default), selected in the Rules page with `url` under test: the
+    /// tester shows at once whether it takes the file, or an earlier rule does.
+    func addRule(_ rule: Rule, at index: Int? = nil, testing url: URL) {
+        var rule = rule
         rule.id = UUID()
-        changeRules(String(localized: "New Rule")) { $0.insert(rule, at: min(at, $0.count)) }
+        changeRules(String(localized: "New Rule")) { $0.insert(rule, at: min(index ?? $0.count, $0.count)) }
         selectedRuleID = rule.id
         pendingTest = url
         section = .rules

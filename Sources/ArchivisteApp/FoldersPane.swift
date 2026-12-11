@@ -25,7 +25,7 @@ struct FoldersPane: View {
                     Text("No inboxes").foregroundStyle(.secondary)
                 }
                 ForEach($model.settings.watchedFolders) { $folder in
-                    InboxRow(folder: $folder)
+                    InboxRow(folder: $folder) { model.browsing = folder }
                 }
                 Button("Add an Inbox…") { report(model.addFolder()) }
             } header: {
@@ -164,13 +164,22 @@ private struct FolderLabel: View {
 private struct InboxRow: View {
     @Environment(AppModel.self) private var model
     @Binding var folder: UserConfig.Folder
+    /// Shows its files, to make rules from them.
+    let browse: () -> Void
 
     var body: some View {
         HStack {
             Image(systemName: folder.relay == nil ? "tray.and.arrow.down" : "arrow.forward.circle")
                 .foregroundStyle(.tint).frame(width: 20)
+            // A click on the name does what “Files…” does (the button is the accessible way).
             FolderLabel(name: folder.name, path: folder.path)
+                .contentShape(Rectangle())
+                .onTapGesture { if folder.runsRules { browse() } }
             Spacer()
+            if folder.runsRules {
+                Button("Files…", action: browse)
+                    .help("Its files, and rules made from them")
+            }
             Menu {
                 Toggle("Rules, Then the Model", isOn: mode(usesModel: true))
                 Toggle("Rules only", isOn: mode(usesModel: false))

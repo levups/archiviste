@@ -30,6 +30,18 @@ struct Rx {
 
     func test(_ s: String) -> Bool { first(s) != nil }
 
+    /// Python re.split(pattern, s), without groups: the parts of `s` between the matches.
+    func split(_ s: String) -> [String] {
+        var out: [String] = [], last = s.startIndex
+        for m in matches(s) {
+            guard let r = Range(m.range, in: s) else { continue }
+            out.append(String(s[last..<r.lowerBound]))
+            last = r.upperBound
+        }
+        out.append(String(s[last...]))
+        return out
+    }
+
     /// Python re.sub(pattern, literal, s).
     func sub(_ s: String, _ replacement: String) -> String {
         re.stringByReplacingMatches(in: s, range: NSRange(location: 0, length: s.utf16.count),
