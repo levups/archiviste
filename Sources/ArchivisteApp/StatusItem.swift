@@ -7,7 +7,9 @@ import UniformTypeIdentifiers
 /// AppKit, because a SwiftUI MenuBarExtra can't take dropped files.
 @MainActor
 final class StatusItem: NSObject, NSMenuDelegate {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    /// As wide as the icon: a square one is as wide as the menu bar is tall (37 pt beside the
+    /// notch), with a wide gap on each side of the symbol.
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let model: AppModel
     /// Opens the main window; set by the App, which holds SwiftUI's openWindow.
     var open: () -> Void = {}
@@ -28,6 +30,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         // view laid over the button would break ⌘-dragging the icon along the menu bar.
         button.window?.registerForDraggedTypes([.fileURL])
         button.window?.delegate = self
+        DevDot.add(to: button)
         track()
         item.isVisible = Presence.showInMenuBar
         var dock = Presence.dock

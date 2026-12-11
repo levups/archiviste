@@ -34,7 +34,17 @@ if [[ $name != Archiviste ]]; then
 fi
 cp "$BIN/ArchivisteApp" "$APP/Contents/MacOS/ArchivisteApp"
 # Icon Composer icon (Liquid Glass layers) → Assets.car + AppIcon.icns
-if ! xcrun actool "$ROOT/Resources/AppIcon.icon" --compile "$APP/Contents/Resources" --platform macosx \
+icon="$ROOT/Resources/AppIcon.icon"
+if [[ $name != Archiviste ]]; then
+  # Archiviste Dev's own icon: the same, with a "DEV" band on top, so it's never taken for the
+  # installed app (Finder, Dock, ⌘-Tab, permission lists).
+  rm -rf "$ROOT/build/dev-icon" && mkdir -p "$ROOT/build/dev-icon"
+  cp -R "$icon" "$ROOT/build/dev-icon/"
+  icon="$ROOT/build/dev-icon/AppIcon.icon"
+  swift scripts/dev-icon.swift "$icon/Assets/dev.png"
+  plutil -insert groups.0 -json '{"layers":[{"glass":false,"image-name":"dev.png","name":"dev"}]}' "$icon/icon.json"
+fi
+if ! xcrun actool "$icon" --compile "$APP/Contents/Resources" --platform macosx \
      --minimum-deployment-target 27.0 --app-icon AppIcon \
      --output-partial-info-plist "$ROOT/build/icon-partial.plist" > "$ROOT/build/actool.log"; then
   echo "✗ actool: see build/actool.log" >&2

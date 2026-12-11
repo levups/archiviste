@@ -108,6 +108,7 @@ struct MainWindow: View {
             Presence.applyDock(windowOpen: Presence.settingsIsOpen)
         }
         .frame(minWidth: Self.minWidth, minHeight: 540)
+        .devMark()
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .onChange(of: crowded, initial: true) { _, crowded in
             if crowded, columns != .detailOnly {
