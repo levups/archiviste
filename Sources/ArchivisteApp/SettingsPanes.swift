@@ -13,6 +13,7 @@ struct SettingsWindow: View {
         }
         .scenePadding(.minimum, edges: .top)
         .frame(width: 620, height: 600)
+        .devMark()
         // Like the main window: a Dock icon (and ⌘Tab) while it is open, if so set.
         .onAppear { Presence.applyDock(windowOpen: true) }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
