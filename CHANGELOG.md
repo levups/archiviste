@@ -2,6 +2,22 @@
 
 Earlier versions are described on the [releases page](https://github.com/levups/archiviste/releases).
 
+## 1.8.0 — 11 December 2026
+
+### New
+
+- **Rules drafted from a file**: on the Folders page, click an inbox (or its Files… button,
+  or Files… in its menu in the sidebar) to see the files in it, newest first, each with the
+  rule that takes it. Choose one and Archiviste drafts a rule that would take it, either by
+  its name (patterns from every word of the name down to the first one) or by its content
+  (phrases read in it: SIRET, VAT number, email or web domain, company name, then the lines
+  on top). Each suggestion says how many files of the folder it would take. "Create Rule
+  from This File" adds the rule and opens it in the Rules page, tested on the file.
+
+### Changes
+
+- **Menu bar icon**: it's now as wide as its symbol, without the wide gap on each side.
+
 ## 1.7.1 — 5 December 2026
 
 ### Fixes
