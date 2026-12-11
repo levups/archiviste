@@ -2,6 +2,19 @@
 
 Earlier versions are described on the [releases page](https://github.com/levups/archiviste/releases).
 
+## 1.8.1 — 11 December 2026
+
+### Changes
+
+- **A menu bar icon of its own**: the app icon's page and its two sparkles, instead of a
+  page with a magnifying glass. The sparkles twinkle while files are being renamed (they
+  stay still with Reduce Motion), and two bars take their place when Archiviste is paused.
+
+### Fixes
+
+- **Undo a new rule**: a rule made from the Files… sheet or the Activity page can now be
+  undone with ⌘Z in the Rules page, even when that page hadn't been opened yet since launch.
+
 ## 1.8.0 — 11 December 2026
 
 ### New
