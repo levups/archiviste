@@ -9,15 +9,22 @@ public enum MailImport {
     public static let toFetchLabel = "Archiviste/À récupérer"
 
     public enum Outcome: Equatable {
-        /// Files to write in the label's folder, then the mail gets `doneLabel`.
+        /// The attachments we could read, or a PDF of the body.
         case files([MailMessage.Attachment])
         /// No PDF: the mail gets `toFetchLabel`, nothing is written.
         case toFetch
+
+        /// Keep the readable attachments, but flag the mail if one is missing.
+        public func label(for mail: MailMessage) -> String {
+            if case .files = self, !mail.hasUnreadablePDF { return MailImport.doneLabel }
+            return MailImport.toFetchLabel
+        }
     }
 
     public static func outcome(_ mail: MailMessage, bodyAsPDF: Bool) -> Outcome {
         if !mail.pdfs.isEmpty { return .files(mail.pdfs) }
-        guard bodyAsPDF else { return .toFetch }
+        // A receipt made from the body cannot replace a missing attachment.
+        guard !mail.hasUnreadablePDF, bodyAsPDF else { return .toFetch }
         return .files([MailMessage.Attachment(filename: MailMessage.pdfName(mail.subject, index: 1), data: pdf(of: mail))])
     }
 

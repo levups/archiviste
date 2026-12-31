@@ -13,6 +13,7 @@ public struct MailMessage: Sendable {
     public var date = ""
     /// PDF parts, attached or inline, in the order of the message.
     public var pdfs: [Attachment] = []
+    private(set) var hasUnreadablePDF = false
     /// The message's own text: its HTML part made plain, else its plain text part.
     public var text = ""
 
@@ -40,7 +41,9 @@ public struct MailMessage: Sendable {
         let filename = (dparams["filename"] ?? params["name"]).map(Self.decodeWords) ?? ""
         if type == "application/pdf" || filename.lowercased().hasSuffix(".pdf") {
             let data = part.decoded()
-            if data.starts(with: Data("%PDF".utf8)) || type == "application/pdf" {
+            if data.isEmpty {
+                hasUnreadablePDF = true
+            } else if type == "application/pdf" || data.starts(with: Data("%PDF".utf8)) {
                 pdfs.append(Attachment(filename: Self.pdfName(filename, index: pdfs.count + 1), data: data))
             }
             return
@@ -187,6 +190,7 @@ public struct MailMessage: Sendable {
             guard key.contains("*") else { plain[key] = v; continue }
             let encoded = key.hasSuffix("*")
             if encoded { key.removeLast() }
+            guard !key.isEmpty, !key.hasPrefix("*") else { continue }
             let pieces = key.split(separator: "*", maxSplits: 1)
             let name = String(pieces[0]), index = pieces.count > 1 ? Int(pieces[1]) ?? 0 : 0
             extended[name, default: []].append((index, v, encoded))
