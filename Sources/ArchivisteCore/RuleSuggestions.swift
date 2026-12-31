@@ -138,7 +138,8 @@ public enum RuleSuggestions {
     /// How many of `texts` hold each phrase.
     public static func counts(_ phrases: [String], in texts: [String]) -> [String: Int] {
         Dictionary(uniqueKeysWithValues: phrases.map { phrase in
-            (phrase, texts.count { Rule(contains: [phrase]).missingPhrases(in: $0).isEmpty })
+            let rule = Rule(contains: [phrase])
+            return (phrase, texts.count { rule.missingPhrases(in: $0).isEmpty })
         })
     }
 
@@ -154,5 +155,27 @@ public enum RuleSuggestions {
     /// so that a whole folder can be swept in a moment; scans and other files are not counted.
     public static func quickText(_ url: URL) -> String? {
         url.pathExtension.lowercased() == "pdf" ? RuleText.pdfText(url) : nil
+    }
+
+    /// At most a few hundred PDFs, a few at a time: enough to tell a phrase found everywhere
+    /// from a telling one.
+    @concurrent public static func quickTexts(_ files: [URL],
+        progress: @MainActor @Sendable (Int, Int) -> Void) async -> [URL: String] {
+        let pdfs = Array(files.lazy.filter { $0.pathExtension.lowercased() == "pdf" }.prefix(300))
+        await progress(0, pdfs.count)
+        return await withTaskGroup(of: (URL, String?).self) { group in
+            var next = pdfs.makeIterator(), out: [URL: String] = [:]
+            // Unless cancelled: the sheet is closed, nothing more to read.
+            for _ in 0..<6 { if let url = next.next() { _ = group.addTaskUnlessCancelled { (url, RuleSuggestions.quickText(url)) } } }
+            var checked = 0
+            for await (url, text) in group {
+                guard !Task.isCancelled else { break }
+                if let text { out[url] = text }
+                checked += 1
+                await progress(checked, pdfs.count)
+                if let url = next.next() { _ = group.addTaskUnlessCancelled { (url, RuleSuggestions.quickText(url)) } }
+            }
+            return out
+        }
     }
 }
