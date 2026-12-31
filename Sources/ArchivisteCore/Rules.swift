@@ -129,17 +129,28 @@ public struct Rule: Codable, Equatable, Sendable, Identifiable {
         UserConfig.DatedFolder.find(targetFolder(for: url), in: sorted)?.subfolder ?? subfolder
     }
 
-    /// Compiled filename patterns (nil: invalid), shared: every file is tried against every rule,
-    /// and the rule list checks them at each redraw.
-    private static let compiled = Mutex<[String: NSRegularExpression?]>([:])
+    // Keep failed compilations too, for incomplete expressions while typing.
+    private final class CompiledPattern {
+        let regex: NSRegularExpression?
+        init(_ pattern: String) { regex = try? NSRegularExpression(pattern: pattern) }
+    }
+
+    /// The rule list checks patterns at every redraw. Suggestions and edits
+    /// also create temporary patterns that need not stay for the life of the app.
+    private static let compiled: Mutex<NSCache<NSString, CompiledPattern>> = {
+        let cache = NSCache<NSString, CompiledPattern>()
+        cache.countLimit = 512
+        return Mutex(cache)
+    }()
 
     /// The compiled filename pattern; nil when it is invalid (or empty).
     private func nameRegex(_ pattern: String) -> NSRegularExpression? {
         Self.compiled.withLock { cache in
-            if let re = cache[pattern] { return re }
-            let re = try? NSRegularExpression(pattern: pattern)
-            cache[pattern] = re
-            return re
+            let key = pattern as NSString
+            if let hit = cache.object(forKey: key) { return hit.regex }
+            let compiled = CompiledPattern(pattern)
+            cache.setObject(compiled, forKey: key)
+            return compiled.regex
         }
     }
 
