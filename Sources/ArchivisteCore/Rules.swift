@@ -153,11 +153,18 @@ public struct Rule: Codable, Equatable, Sendable, Identifiable {
     public var isUsable: Bool { hasCondition && patternError == nil }
 
     public func matchesName(_ filename: String) -> Bool {
+        nameMatcher(filename)
+    }
+
+    /// Resolve the pattern once for a whole folder, outside the loop over names.
+    public var nameMatcher: (String) -> Bool {
         let pattern = namePattern
-        guard !pattern.isEmpty else { return true }
-        guard let re = nameRegex(pattern) else { return false }
-        let s = filename.precomposedStringWithCanonicalMapping
-        return re.firstMatch(in: s, range: NSRange(location: 0, length: s.utf16.count)) != nil
+        guard !pattern.isEmpty else { return { _ in true } }
+        guard let re = nameRegex(pattern) else { return { _ in false } }
+        return { filename in
+            let s = filename.precomposedStringWithCanonicalMapping
+            return re.firstMatch(in: s, range: NSRange(location: 0, length: s.utf16.count)) != nil
+        }
     }
 
     /// The phrases missing from `text` (all present → matches).

@@ -40,8 +40,8 @@ public enum RuleSuggestions {
     public static func nameOptions(for filename: String, among names: [[String]]) -> [NameOption] {
         var taking: [[String]: [Int]] = [:]
         return nameOptions(for: filename).compactMap { match in
-            let rule = Rule(filename: match.pattern)
-            let taken = names.indices.filter { names[$0].contains(where: rule.matchesName) }
+            let matches = Rule(filename: match.pattern).nameMatcher
+            let taken = names.indices.filter { names[$0].contains(where: matches) }
             if match.extensions.isEmpty, taking[match.cleanWords] == taken { return nil }
             taking[match.cleanWords] = taking[match.cleanWords] ?? taken
             return NameOption(match: match, count: taken.count)
