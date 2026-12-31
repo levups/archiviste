@@ -422,13 +422,14 @@ final class AppModel {
 
     /// First rename (with backup), or a later edit of the name.
     func apply(_ item: Item, name rawName: String) {
-        var name = rawName.trimmingCharacters(in: .whitespaces)
-        let ext = "." + item.url.pathExtension.lowercased()
-        if !name.lowercased().hasSuffix(ext) { name += ext }
+        guard let name = Files.editedName(rawName, for: item.url) else {
+            item.phase = .failed(CocoaError(.fileWriteInvalidFileName).localizedDescription)
+            return
+        }
         let firstRename = item.phase != .done
         // Same name is fine when a rule files it elsewhere (a move, no rename).
         let moves = firstRename && item.suggestion?.match.map { $0.folder.standardizedFileURL != item.url.deletingLastPathComponent().standardizedFileURL } == true
-        guard name != item.url.lastPathComponent || moves, !name.contains("/") else { return }
+        guard name != item.url.lastPathComponent || moves else { return }
         if firstRename, let folder = item.suggestion?.match?.folder, let volume = Volumes.missing(for: folder) {
             item.phase = .failed(String(localized: "Disk “\(volume)” not connected"))
             return

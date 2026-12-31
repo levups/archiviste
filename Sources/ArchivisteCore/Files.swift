@@ -3,6 +3,18 @@ import Foundation
 
 /// Renaming with backups, and the backup folder housekeeping.
 public enum Files {
+    /// An edited name can omit the extension. An empty field would make
+    /// a hidden file named ".pdf", and an extensionless file needs no dot.
+    public static func editedName(_ draft: String, for url: URL) -> String? {
+        let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else { return nil }
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty else { return name }
+        let suffix = "." + ext
+        guard name.lowercased() != suffix else { return nil }
+        return name.lowercased().hasSuffix(suffix) ? name : name + suffix
+    }
+
     static let backupRe = Rx("^\(NSRegularExpression.escapedPattern(for: Config.backupPrefix)) (\\d{4}-\\d{2}-\\d{2}) - ")
     static var fm: FileManager { .default }
 

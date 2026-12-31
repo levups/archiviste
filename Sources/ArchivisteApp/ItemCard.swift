@@ -95,6 +95,7 @@ struct ItemCard: View {
                     TextField("New name", text: $draft).textFieldStyle(.roundedBorder)
                         .onSubmit(commit)
                     Button("OK", action: commit).keyboardShortcut(.defaultAction)
+                        .disabled(editedName == nil)
                     Button("Cancel") { editing = false }
                 }
             } else {
@@ -166,7 +167,10 @@ struct ItemCard: View {
         editing = true
     }
 
+    private var editedName: String? { Files.editedName(draft, for: item.url) }
+
     private func commit() {
+        guard editedName != nil else { return }
         editing = false
         model.apply(item, name: draft)
     }
