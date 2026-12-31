@@ -41,11 +41,16 @@ public struct MailMessage: Sendable {
         let filename = (dparams["filename"] ?? params["name"]).map(Self.decodeWords) ?? ""
         if type == "application/pdf" || filename.lowercased().hasSuffix(".pdf") {
             let data = part.decoded()
-            if data.isEmpty {
+            // A transfer can decode to an error message mentioning PDF.
+            // Allow a UTF-8 BOM and whitespace before the header.
+            var header = data.prefix(1024)
+            if header.starts(with: [0xef, 0xbb, 0xbf]) { header = header.dropFirst(3) }
+            header = header.drop(while: { $0 == 0x20 || (0x09...0x0d).contains($0) })
+            guard header.starts(with: "%PDF-".utf8) else {
                 hasUnreadablePDF = true
-            } else if type == "application/pdf" || data.starts(with: Data("%PDF".utf8)) {
-                pdfs.append(Attachment(filename: Self.pdfName(filename, index: pdfs.count + 1), data: data))
+                return
             }
+            pdfs.append(Attachment(filename: Self.pdfName(filename, index: pdfs.count + 1), data: data))
             return
         }
         guard disposition != "attachment" else { return }

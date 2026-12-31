@@ -53,6 +53,28 @@ private func mail(_ pdf: Data, crlf: Bool = false) -> String {
     #expect(MailImport.outcome(message, bodyAsPDF: true) == .toFetch)
 }
 
+@Test func decodedBytesWithoutAPDFHeaderStillNeedRecovery() {
+    // YQ== decodes successfully to one byte.
+    let declared = MailMessage(source: """
+        Content-Type: application/pdf
+        Content-Transfer-Encoding: base64
+
+        YQ==
+        """)
+    let named = MailMessage(source: mail(Data("a".utf8)))
+    let error = MailMessage(source: mail(Data("Error processing %PDF-1.7 file".utf8)))
+    for message in [declared, named, error] {
+        #expect(message.pdfs.isEmpty)
+        #expect(MailImport.outcome(message, bodyAsPDF: true) == .toFetch)
+    }
+}
+
+@Test func allowLeadingBytesBeforeThePDFHeader() {
+    let payload = Data("\u{FEFF} \n".utf8) + MailImport.textPDF("Facture")
+    let message = MailMessage(source: mail(payload))
+    #expect(message.pdfs.first?.data == payload)
+}
+
 @Test func keepTheReadableAttachmentBesideABrokenOne() {
     let pdf = Data("%PDF-1".utf8)
     let source = mail(pdf).replacingOccurrences(of: "--outer--", with: """
