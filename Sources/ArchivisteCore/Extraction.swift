@@ -1,4 +1,5 @@
 import CoreServices
+import Darwin
 import Foundation
 import ImageIO
 import OSLog
@@ -29,9 +30,13 @@ public enum Extractor {
     /// and a scan's OCR takes seconds: the last few results are kept while the file is unchanged.
     @concurrent
     public static func extract(_ url: URL) async throws -> Extracted {
+        try Task.checkCancellation()
         let key = CacheKey(url)
         if let key, let hit = recent.withLock({ $0.first { $0.key == key }?.value }) { return hit }
         let ex = Config.isImage(url) ? try await extractImage(url) : try await extractPDF(url)
+        // Vision can return no text when the user selects another file.
+        // A later request still needs the full OCR.
+        try Task.checkCancellation()
         if let key {
             recent.withLock { entries in
                 entries.removeAll { $0.key == key }
@@ -42,15 +47,22 @@ public enum Extractor {
         return ex
     }
 
-    /// A file's identity for the cache: same path, same size, same modification date.
-    /// Read from the file system each time: a URL's resource values are cached on the URL itself.
+    /// Sync tools can replace a document with one of the same size and date.
+    /// Read the identity and times in one stat, following links as PDFKit does.
     struct CacheKey: Hashable {
-        let path: String, size: Int, modified: Date
+        let path: String
+        let device: dev_t, inode: ino_t, size: off_t
+        let modified: Int, nanoseconds: Int
+
         init?(_ url: URL) {
-            let path = url.standardizedFileURL.path
-            guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-                  let size = attrs[.size] as? Int, let modified = attrs[.modificationDate] as? Date else { return nil }
-            (self.path, self.size, self.modified) = (path, size, modified)
+            path = url.standardizedFileURL.path
+            var info = stat()
+            guard stat(path, &info) == 0 else { return nil }
+            device = info.st_dev
+            inode = info.st_ino
+            size = info.st_size
+            modified = info.st_mtimespec.tv_sec
+            nanoseconds = info.st_mtimespec.tv_nsec
         }
     }
 
@@ -128,6 +140,7 @@ public enum Extractor {
         do {
             observations = try await request.perform(on: image)
         } catch {
+            guard !Task.isCancelled else { return nil }
             // The accurate model can fail to load where the Neural Engine is out of reach (a
             // virtual Mac: "e5rt_e5_compiler_compile call failed"). The fast one still reads.
             Logger(subsystem: "com.github.czj.archiviste", category: "ocr")
