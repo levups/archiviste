@@ -6,6 +6,16 @@ import Foundation
 import Testing
 @testable import ArchivisteCore
 
+@Test func editedNameKeepsTheOriginalExtension() {
+    let pdf = URL(fileURLWithPath: "/tmp/Scan.PDF")
+    for name in ["", "  ", ".", "..", ".pdf", "a/b"] {
+        #expect(Files.editedName(name, for: pdf) == nil)
+    }
+    #expect(Files.editedName(" Invoice ", for: pdf) == "Invoice.pdf")
+    #expect(Files.editedName("Invoice.PDF", for: pdf) == "Invoice.PDF")
+    #expect(Files.editedName("Notes", for: URL(fileURLWithPath: "/tmp/README")) == "Notes")
+}
+
 /// Zips `members` (paths relative to `dir`) into `archive`, as Office and iWork files are.
 private func zip(_ archive: URL, _ members: [String], in dir: URL) throws {
     let p = Process()
