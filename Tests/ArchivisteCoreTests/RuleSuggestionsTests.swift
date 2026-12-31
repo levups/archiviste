@@ -27,6 +27,23 @@ import Testing
     #expect(RuleSuggestions.nameOptions(for: "IMG_2041.HEIC").first?.kind == .image)
 }
 
+@MainActor @Test func pdfProgressIncludesUnreadableFiles() async throws {
+    let dir = try tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let invoice = dir.appendingPathComponent("invoice.PDF")
+    try MailImport.textPDF("Facture").write(to: invoice)
+    let missing = dir.appendingPathComponent("missing.pdf")
+    let other = dir.appendingPathComponent("notes.txt")
+    var steps: [Int] = []
+    let texts = await RuleSuggestions.quickTexts([invoice, other, missing]) { checked, total in
+        #expect(total == 2)
+        steps.append(checked)
+    }
+    #expect(steps == [0, 1, 2])
+    #expect(texts.count == 1)
+    #expect(texts[invoice]?.contains("Facture") == true)
+}
+
 @Test func `phrases: identifiers, then the lines on top, each found again in the text`() {
     let text = """
         OVH SAS          2 rue Kellermann

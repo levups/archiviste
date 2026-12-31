@@ -17,6 +17,8 @@ struct FolderFilesSheet: View {
     /// The PDFs' text layers, read in the background to count the files a phrase finds; nil
     /// until read.
     @State private var texts: [URL: String]?
+    @State private var needsTexts = false
+    @State private var progress = (checked: 0, total: 0)
 
     /// A file, and the name it had before Archiviste renamed it (read once: it is in its mark).
     struct Entry: Sendable {
@@ -47,7 +49,8 @@ struct FolderFilesSheet: View {
                 Divider()
                 Group {
                     if let files, let entry = files.first(where: { $0.url == selection }) {
-                        RuleDraftPanel(entry: entry, folder: folder, files: files, texts: texts) { dismiss() }
+                        RuleDraftPanel(entry: entry, folder: folder, files: files, texts: texts,
+                                       needsTexts: $needsTexts, progress: progress) { dismiss() }
                             .id(entry.url)
                     } else if files?.isEmpty == true {
                         // An inbox on a disk or a share not connected now lists as empty: say why instead.
@@ -70,7 +73,15 @@ struct FolderFilesSheet: View {
             let found = await Self.entries(AppModel.files(in: folder.url))
             files = found
             selection = found.first?.url
-            texts = await Self.quickTexts(found.map(\.url))
+        }
+        // A rule by name never needs the text of the other PDFs. Share one
+        // sweep across selections once the user asks for content counts.
+        .task(id: needsTexts) {
+            guard needsTexts, let files, texts == nil else { return }
+            let found = await RuleSuggestions.quickTexts(files.map(\.url)) { checked, total in
+                progress = (checked, total)
+            }
+            if !Task.isCancelled { texts = found }
         }
         // Once the files are listed, and again when the rules change. Off the main actor: every
         // file against every rule, in a Downloads folder of thousands.
@@ -116,22 +127,6 @@ struct FolderFilesSheet: View {
         }
         .sorted { $0.1 > $1.1 }.map(\.0)
     }
-
-    /// At most a few hundred PDFs, a few at a time: enough to tell a phrase found everywhere
-    /// from a telling one.
-    @concurrent private static func quickTexts(_ files: [URL]) async -> [URL: String] {
-        let pdfs = files.filter { $0.pathExtension.lowercased() == "pdf" }.prefix(300)
-        return await withTaskGroup(of: (URL, String?).self) { group in
-            var next = pdfs.makeIterator(), out: [URL: String] = [:]
-            // Unless cancelled: the sheet is closed, nothing more to read.
-            for _ in 0..<6 { if let url = next.next() { _ = group.addTaskUnlessCancelled { (url, RuleSuggestions.quickText(url)) } } }
-            for await (url, text) in group {
-                if let text { out[url] = text }
-                if let url = next.next() { _ = group.addTaskUnlessCancelled { (url, RuleSuggestions.quickText(url)) } }
-            }
-            return out
-        }
-    }
 }
 
 private struct RuleDraftPanel: View {
@@ -140,6 +135,8 @@ private struct RuleDraftPanel: View {
     let folder: UserConfig.Folder
     let files: [FolderFilesSheet.Entry]
     let texts: [URL: String]?
+    @Binding var needsTexts: Bool
+    let progress: (checked: Int, total: Int)
     let done: () -> Void
 
     private enum Mode: Hashable { case name, content }
@@ -161,6 +158,7 @@ private struct RuleDraftPanel: View {
     @State private var counts: [String: Int]?
     /// The same for the phrases checked together.
     @State private var checkedCount: Int?
+    @State private var compared = 0
 
     private var url: URL { entry.url }
     private var ordered: [String] { phrases.filter(chosen.contains) }
@@ -207,9 +205,6 @@ private struct RuleDraftPanel: View {
             chosen = phrases.first.map { [$0] } ?? []
             phrasesRead = true
         }
-        // Once both this file's phrases and the folder's texts are there, whichever comes last.
-        // Restarted by its id: a task begun before the texts came would still see none.
-        .task(id: [phrasesRead, texts != nil]) { await recount() }
         .onChange(of: chosen) { Task { await countChecked() } }
         .onChange(of: model.rules) {  // changed meanwhile (rules.json edited): found again, as the list's are
             taker = Rules.taker(model.rules, for: url, originalName: entry.originalName, text: reading?.text)
@@ -275,6 +270,11 @@ private struct RuleDraftPanel: View {
                 Text("No phrase stands out in this text.").foregroundStyle(.secondary)
             }
             if !phrases.isEmpty {
+                comparisonStatus
+                    .task(id: texts != nil) {
+                        needsTexts = true
+                        await recount()
+                    }
                 Text("The text contains all the phrases checked").font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(phrases, id: \.self) { phrase in
@@ -300,16 +300,34 @@ private struct RuleDraftPanel: View {
         }
     }
 
+    private var comparisonStatus: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if texts == nil && progress.total > 0 {
+                LabeledContent("PDFs checked") {
+                    Text(verbatim: "\(progress.checked) / \(progress.total)")
+                }
+                ProgressView(value: Double(progress.checked), total: Double(progress.total))
+            } else if counts == nil {
+                ProgressView().controlSize(.small)
+            } else {
+                LabeledContent("Files compared") {
+                    Text(verbatim: "\(compared) / \(files.count)")
+                }
+            }
+        }
+        .font(.subheadline)
+        .monospacedDigit()
+    }
+
     @concurrent private static func phrases(in text: String?) async -> [String] {
         text.map { RuleSuggestions.phrases(in: $0) } ?? []
     }
 
     /// The texts counted on: this file's, and the PDFs of the folder with a text layer (scans and
-    /// other files are not read here). nil (no count shown) until read, or when no other file could be.
+    /// other files are not read here). Include the selected file exactly once.
     private var counted: [String]? {
         guard let texts, let text = reading?.text else { return nil }
-        let others = texts.filter { $0.key != url }.map(\.value)
-        return others.isEmpty ? nil : others + [text]
+        return texts.compactMap { $0.key == url ? nil : $0.value } + [text]
     }
 
     /// Counts each phrase once both texts are there, then checks the telling one first.
@@ -317,6 +335,8 @@ private struct RuleDraftPanel: View {
         guard let counted, !phrases.isEmpty, counts == nil else { return }
         let phrases = phrases
         let found = await Self.counts(phrases, in: counted)
+        guard !Task.isCancelled else { return }
+        compared = counted.count
         counts = found
         if !picked, let first = RuleSuggestions.preselected(phrases, counts: found, total: counted.count) {
             chosen = [first]
