@@ -130,7 +130,7 @@ func `a MIME mail: headers, attached PDF and the HTML’s text`(crlf: Bool) thro
 @Test func wrappedAttachmentsRoundTrip() {
     var seed: UInt64 = 1234
     for i in 0..<250 {
-        var pdf = Data("%PDF".utf8)
+        var pdf = Data("%PDF-1.7\n".utf8)
         for _ in 0..<(i * 3) {
             seed = seed &* 6364136223846793005 &+ 1
             pdf.append(UInt8(seed >> 56))
