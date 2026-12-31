@@ -21,7 +21,7 @@ public struct MailMessage: Sendable {
         // Mail gives the source as text: parts that are not base64 or quoted-printable are
         // already characters, the others plain ASCII until decoded.
         let raw = source.replacingOccurrences(of: "\r\n", with: "\n")
-        let top = Part(raw)
+        let top = Part(raw[...])
         subject = Self.decodeWords(top.header("subject") ?? "")
         from = Self.decodeWords(top.header("from") ?? "")
         date = top.header("date") ?? ""
@@ -75,12 +75,12 @@ public struct MailMessage: Sendable {
 
     struct Part {
         var headers: [String: String] = [:]
-        var body = ""
+        var body: Substring = ""
 
-        init(_ raw: String) {
-            let split = raw.range(of: "\n\n")
-            let head = split.map { String(raw[..<$0.lowerBound]) } ?? raw
-            body = split.map { String(raw[$0.upperBound...]) } ?? ""
+        init(_ raw: Substring) {
+            let split = raw.firstRange(of: "\n\n")
+            let head = split.map { raw[..<$0.lowerBound] } ?? raw
+            body = split.map { raw[$0.upperBound...] } ?? ""
             var fields: [String: String] = [:], key: String?, value = ""
             for line in head.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
                 if line.first == " " || line.first == "\t" {  // folded: continues the field above
@@ -98,20 +98,30 @@ public struct MailMessage: Sendable {
         func header(_ name: String) -> String? { headers[name] }
 
         func children(_ boundary: String) -> [Part] {
-            var parts: [Part] = [], lines: [Substring]? = nil
-            for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed == "--" + boundary + "--" {
-                    if let l = lines { parts.append(Part(l.joined(separator: "\n"))) }
-                    return parts
-                } else if trimmed == "--" + boundary {
-                    if let l = lines { parts.append(Part(l.joined(separator: "\n"))) }
-                    lines = []
-                } else {
-                    lines?.append(line)
+            // Keep slices of the message. A large base64 part has tens of
+            // thousands of lines, none of which can start with a dash.
+            let marker = "--" + boundary, closing = marker + "--"
+            var parts: [Part] = [], start: String.Index?
+            let bytes = body.utf8
+            var i = bytes.startIndex
+            while i < bytes.endIndex {
+                let end = bytes[i...].firstIndex(of: UInt8(ascii: "\n")) ?? bytes.endIndex
+                let next = end == bytes.endIndex ? end : bytes.index(after: end)
+                if bytes[i] == UInt8(ascii: "-") || body[i].isWhitespace {
+                    let line = body[i..<end].trimmingCharacters(in: .whitespaces)
+                    if line == marker || line == closing {
+                        if let start {
+                            // The line break just before the boundary belongs to it.
+                            let stop = i > start ? body.index(before: i) : i
+                            parts.append(Part(body[start..<stop]))
+                        }
+                        if line == closing { return parts }
+                        start = next
+                    }
                 }
+                i = next
             }
-            if let l = lines { parts.append(Part(l.joined(separator: "\n"))) }  // no closing line
+            if let start { parts.append(Part(body[start...])) }  // no closing line
             return parts
         }
 
@@ -119,9 +129,10 @@ public struct MailMessage: Sendable {
         func decoded() -> Data {
             switch header("content-transfer-encoding")?.lowercased() ?? "" {
             case "base64":
-                return Data(base64Encoded: body.filter { !$0.isWhitespace }, options: .ignoreUnknownCharacters) ?? Data()
+                // The decoder already ignores MIME line breaks and spaces.
+                return Data(base64Encoded: String(body), options: .ignoreUnknownCharacters) ?? Data()
             case "quoted-printable":
-                return MailMessage.quotedPrintable(body)
+                return MailMessage.quotedPrintable(String(body))
             default:
                 return Data(body.utf8)
             }
@@ -131,7 +142,7 @@ public struct MailMessage: Sendable {
         func text(charset: String?) -> String {
             switch header("content-transfer-encoding")?.lowercased() ?? "" {
             case "base64", "quoted-printable": MailMessage.string(decoded(), charset: charset)
-            default: body
+            default: String(body)
             }
         }
     }
