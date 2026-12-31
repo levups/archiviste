@@ -41,10 +41,67 @@ private func mail(_ pdf: Data, crlf: Bool = false) -> String {
     return crlf ? s.replacingOccurrences(of: "\n", with: "\r\n") : s
 }
 
+@Test func undecodablePDFIsNotAnEmptyInvoice() {
+    let message = MailMessage(source: """
+        Content-Type: application/pdf
+        Content-Transfer-Encoding: base64
+
+        A
+        """)
+    #expect(message.pdfs.isEmpty)
+    #expect(MailImport.outcome(message, bodyAsPDF: false) == .toFetch)
+    #expect(MailImport.outcome(message, bodyAsPDF: true) == .toFetch)
+}
+
+@Test func decodedBytesWithoutAPDFHeaderStillNeedRecovery() {
+    // YQ== decodes successfully to one byte.
+    let declared = MailMessage(source: """
+        Content-Type: application/pdf
+        Content-Transfer-Encoding: base64
+
+        YQ==
+        """)
+    let named = MailMessage(source: mail(Data("a".utf8)))
+    let error = MailMessage(source: mail(Data("Error processing %PDF-1.7 file".utf8)))
+    for message in [declared, named, error] {
+        #expect(message.pdfs.isEmpty)
+        #expect(MailImport.outcome(message, bodyAsPDF: true) == .toFetch)
+    }
+}
+
+@Test func allowLeadingBytesBeforeThePDFHeader() {
+    let payload = Data("\u{FEFF} \n".utf8) + MailImport.textPDF("Facture")
+    let message = MailMessage(source: mail(payload))
+    #expect(message.pdfs.first?.data == payload)
+}
+
+@Test func keepTheReadableAttachmentBesideABrokenOne() {
+    let pdf = Data("%PDF-1".utf8)
+    let source = mail(pdf).replacingOccurrences(of: "--outer--", with: """
+        --outer
+        Content-Type: application/pdf
+        Content-Transfer-Encoding: base64
+
+        A
+        --outer--
+        """)
+    let message = MailMessage(source: source)
+    #expect(message.pdfs.map(\.data) == [pdf])
+    let outcome = MailImport.outcome(message, bodyAsPDF: true)
+    #expect(outcome == .files(message.pdfs))
+    #expect(outcome.label(for: message) == MailImport.toFetchLabel)
+}
+
+@Test func missingParameterNameDoesNotDiscardOtherFields() {
+    let (_, values) = MailMessage.parameters("application/pdf; *=bad; **=bad; name=invoice.pdf")
+    #expect(values == ["name": "invoice.pdf"])
+}
+
 @Test(arguments: [false, true])
 func `a MIME mail: headers, attached PDF and the HTML’s text`(crlf: Bool) throws {
     let pdf = MailImport.textPDF("Facture")
     let m = MailMessage(source: mail(pdf, crlf: crlf))
+    #expect(MailImport.outcome(m, bodyAsPDF: false).label(for: m) == MailImport.doneLabel)
     #expect(m.subject == "Votre facture n°1")
     #expect(m.from == "Société X <billing@x.example>")
     #expect(m.date == "Mon, 30 Nov 2026 10:00:00 +0100")

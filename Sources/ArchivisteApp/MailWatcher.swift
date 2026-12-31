@@ -72,15 +72,13 @@ final class MailWatcher {
                     let source = try await Self.source(found, label.label)
                     let mail = await Self.read(source)
                     let outcome = MailImport.outcome(mail, bodyAsPDF: config.mailBodyAsPDF)
-                    var mark = MailImport.toFetchLabel
+                    let mark = outcome.label(for: mail)
                     if case .files(let files) = outcome {
                         let urls = try write(files, to: label.url)
                         model.mailArrived(urls, label: label)
                         saved += files.count
-                        mark = MailImport.doneLabel
-                    } else {
-                        toFetch += 1
                     }
+                    if mark == MailImport.toFetchLabel { toFetch += 1 }
                     do {
                         try await Self.addLabel(mark, to: found, in: label.label)
                     } catch {

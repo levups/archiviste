@@ -13,6 +13,7 @@ public struct MailMessage: Sendable {
     public var date = ""
     /// PDF parts, attached or inline, in the order of the message.
     public var pdfs: [Attachment] = []
+    private(set) var hasUnreadablePDF = false
     /// The message's own text: its HTML part made plain, else its plain text part.
     public var text = ""
 
@@ -40,9 +41,16 @@ public struct MailMessage: Sendable {
         let filename = (dparams["filename"] ?? params["name"]).map(Self.decodeWords) ?? ""
         if type == "application/pdf" || filename.lowercased().hasSuffix(".pdf") {
             let data = part.decoded()
-            if data.starts(with: Data("%PDF".utf8)) || type == "application/pdf" {
-                pdfs.append(Attachment(filename: Self.pdfName(filename, index: pdfs.count + 1), data: data))
+            // A transfer can decode to an error message mentioning PDF.
+            // Allow a UTF-8 BOM and whitespace before the header.
+            var header = data.prefix(1024)
+            if header.starts(with: [0xef, 0xbb, 0xbf]) { header = header.dropFirst(3) }
+            header = header.drop(while: { $0 == 0x20 || (0x09...0x0d).contains($0) })
+            guard header.starts(with: "%PDF-".utf8) else {
+                hasUnreadablePDF = true
+                return
             }
+            pdfs.append(Attachment(filename: Self.pdfName(filename, index: pdfs.count + 1), data: data))
             return
         }
         guard disposition != "attachment" else { return }
@@ -187,6 +195,7 @@ public struct MailMessage: Sendable {
             guard key.contains("*") else { plain[key] = v; continue }
             let encoded = key.hasSuffix("*")
             if encoded { key.removeLast() }
+            guard !key.isEmpty, !key.hasPrefix("*") else { continue }
             let pieces = key.split(separator: "*", maxSplits: 1)
             let name = String(pieces[0]), index = pieces.count > 1 ? Int(pieces[1]) ?? 0 : 0
             extended[name, default: []].append((index, v, encoded))
