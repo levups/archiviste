@@ -2,6 +2,14 @@ import Foundation
 import Testing
 @testable import ArchivisteCore
 
+@Test func folderMatcherHandlesInvalidPatternsAndUnicode() {
+    let names = ["Rec\u{327}u.pdf", "Receipt.pdf", "Reçu.jpg"]
+    let matches = Rule(filename: #"(?i)^reçu\.pdf$"#).nameMatcher
+    #expect(names.filter(matches) == [names[0]])
+    #expect(names.filter(Rule(filename: "  ").nameMatcher) == names)
+    #expect(names.filter(Rule(filename: "(").nameMatcher).isEmpty)
+}
+
 @Test func `name options: every word first, then fewer, never a kind of file alone`() {
     let options = RuleSuggestions.nameOptions(for: "Facture_EDF_Electricite_10260541684 (1).pdf")
     #expect(options.map(\.cleanWords) == [["Facture EDF Electricite"], ["Facture EDF"], ["Facture"], ["Facture EDF Electricite"]])

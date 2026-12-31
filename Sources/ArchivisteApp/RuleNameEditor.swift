@@ -173,7 +173,7 @@ private struct NameMatchesPreview: View {
     var body: some View {
         if rule.hasNameCondition, rule.patternError == nil, !model.recent.isEmpty {
             let names = model.recent.map(\.oldName)
-            let hits = names.filter(rule.matchesName)
+            let hits = names.filter(rule.nameMatcher)
             VStack(alignment: .leading, spacing: 3) {
                 Label(hits.isEmpty
                       ? String(localized: "None of the last \(names.count) files has such a name")

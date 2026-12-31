@@ -25,7 +25,7 @@ struct FolderFilesSheet: View {
         /// Archiviste handled it in this folder: the app leaves it alone (`Marker.isMarked`).
         let handled: Bool
         /// The names a rule sees: now, and before.
-        var names: [String] { [url.lastPathComponent] + (originalName.map { [$0] } ?? []) }
+        nonisolated var names: [String] { [url.lastPathComponent] + (originalName.map { [$0] } ?? []) }
     }
 
     var body: some View {
@@ -194,7 +194,9 @@ private struct RuleDraftPanel: View {
         }
         .formStyle(.grouped)
         .task {
-            options = RuleSuggestions.nameOptions(for: entry.originalName ?? url.lastPathComponent, among: files.map(\.names))
+            let found = await Self.nameOptions(for: entry, among: files)
+            guard !Task.isCancelled else { return }
+            options = found
             drafted = true
             taker = Rules.taker(model.rules, for: url, originalName: entry.originalName, text: nil)
             let read = await RuleText.reading(url)
@@ -237,6 +239,11 @@ private struct RuleDraftPanel: View {
     }
 
     // MARK: Name
+
+    @concurrent private static func nameOptions(for entry: FolderFilesSheet.Entry, among files: [FolderFilesSheet.Entry]) async
+        -> [RuleSuggestions.NameOption] {
+        RuleSuggestions.nameOptions(for: entry.originalName ?? entry.url.lastPathComponent, among: files.map(\.names))
+    }
 
     @ViewBuilder private var nameOptions: some View {
         if drafted && options.isEmpty {
