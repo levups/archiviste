@@ -2,6 +2,20 @@
 
 Earlier versions are described on the [releases page](https://github.com/levups/archiviste/releases).
 
+## 1.9.0 — 31 December 2026
+
+### Changes
+
+- **Compare files by content on demand**. Browsing by name skips the folder-wide PDF scan. When you switch to content, you can see progress and how many files were compared.
+- **Faster rule suggestions**. Archiviste compares filenames in the background and can free patterns it no longer needs.
+- **Faster mail imports** with lower peak memory use for large attachments.
+
+### Fixes
+
+- **Missing PDF attachments**. If a PDF attachment is empty, fails to decode or lacks a PDF header, Archiviste keeps the other PDFs and marks the message for recovery. It also handles malformed attachment names without crashing.
+- **Replaced documents**. Archiviste reads the new document even when its size and timestamp match the old one. Cancelled text recognition no longer leaves an incomplete result in the cache.
+- **Renaming**. A blank name can no longer turn a document into a hidden file. Archiviste no longer adds a trailing dot when renaming a file without an extension.
+
 ## 1.8.1 — 11 December 2026
 
 ### Changes
