@@ -105,3 +105,13 @@ import Testing
     #expect(RuleSuggestions.preselected(["Hugo Lefèvre", "OVH SAS"], counts: counts, total: 3) == "Hugo Lefèvre")  // too few to tell
     #expect(RuleSuggestions.preselected(["Hugo Lefèvre"], counts: counts, total: 4) == "Hugo Lefèvre")
 }
+
+@Test func earlierPatternsStillMatchAfterManySuggestions() throws {
+    let name = "Client0 Facture.pdf"
+    let before = RuleSuggestions.nameOptions(for: name).map(\.pattern)
+    let pattern = try #require(before.first)
+    for i in 1...600 { _ = RuleSuggestions.nameOptions(for: "Client\(i) Facture.pdf") }
+    #expect(RuleSuggestions.nameOptions(for: name).map(\.pattern) == before)
+    #expect(Rule(filename: pattern).matchesName(name))
+    #expect(!Rule(filename: pattern).matchesName("Client1 Facture.pdf"))
+}
