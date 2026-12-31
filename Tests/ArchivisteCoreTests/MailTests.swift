@@ -84,6 +84,62 @@ func `a MIME mail: headers, attached PDF and the HTML’s text`(crlf: Bool) thro
     #expect(doc.string?.contains("Ligne 400") == true)
 }
 
+@Test func multipartBoundaryAndWrappedBase64() {
+    let source = """
+        Content-Type: multipart/mixed; boundary="a.b+1"
+
+        preamble
+        --a.b+1
+        Content-Type: text/plain
+
+        Before --a.b+1
+        --a.b+1-more
+        After
+        --a.b+1
+        Content-Type: application/pdf; name="Invoice.pdf"
+        Content-Transfer-Encoding: base64
+
+        JVBE
+        Ri 0x
+        --a.b+1--
+        ignored
+        """
+    let message = MailMessage(source: source)
+    #expect(message.text == "Before --a.b+1\n--a.b+1-more\nAfter")
+    #expect(message.pdfs == [.init(filename: "Invoice.pdf", data: Data("%PDF-1".utf8))])
+}
+
+@Test func missingClosingBoundaryKeepsTheLastPart() {
+    let message = MailMessage(source: """
+        Content-Type: multipart/mixed; boundary=example
+
+        --example
+        Content-Type: text/plain
+
+        Bonjour 🌊
+        --example
+        Content-Type: application/pdf
+        Content-Transfer-Encoding: base64
+
+        JVBERi0x
+        """)
+    #expect(message.text == "Bonjour 🌊")
+    #expect(message.pdfs.map(\.data) == [Data("%PDF-1".utf8)])
+}
+
+@Test func wrappedAttachmentsRoundTrip() {
+    var seed: UInt64 = 1234
+    for i in 0..<250 {
+        var pdf = Data("%PDF".utf8)
+        for _ in 0..<(i * 3) {
+            seed = seed &* 6364136223846793005 &+ 1
+            pdf.append(UInt8(seed >> 56))
+        }
+        let message = MailMessage(source: mail(pdf, crlf: i.isMultiple(of: 2)))
+        #expect(message.pdfs.map(\.data) == [pdf])
+    }
+}
+
 @Test func `file name of an attachment`() {
     #expect(MailMessage.pdfName("a/b:c.PDF", index: 1) == "a-b-c.pdf")
     #expect(MailMessage.pdfName("", index: 2) == "Pièce jointe 2.pdf")
